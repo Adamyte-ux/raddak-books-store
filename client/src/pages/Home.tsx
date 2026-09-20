@@ -214,6 +214,7 @@ export default function Home() {
             <button onClick={() => document.getElementById("why-raddak")?.scrollIntoView({ behavior: "smooth" })}>لماذا ردّك؟</button>
             <button className={view === "library" ? "active" : ""} onClick={() => isAuthenticated ? go("library") : requestLogin()}><ShoppingBag size={16} /> مشترياتي <span className="nav-count">{isAuthenticated ? purchased.length : ""}</span></button>
             {canManage && <button className={view === "admin" ? "active" : ""} onClick={() => go("admin")}><LayoutDashboard size={16} /> لوحة الإدارة</button>}
+            {!isAuthenticated && <button className="mobile-login-action" onClick={() => { setMobileMenu(false); requestLogin(); }}><LogIn size={16} /> تسجيل الدخول</button>}
           </nav>
           <div className="header-actions">
             <button className="icon-button" aria-label="مساعدة"><CircleHelp size={18} /></button>

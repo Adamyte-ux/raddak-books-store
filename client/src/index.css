@@ -118,3 +118,18 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
   .google-login-wrap{max-width:100%;overflow:hidden}
   .auth-tabs button{min-height:38px}
 }
+
+/* Explicit mobile account access */
+.mobile-login-action{display:none}
+@media (max-width:700px){
+  .header-inner{position:relative;justify-content:space-between}
+  .brand{min-width:0;flex:1}
+  .header-actions{flex:0 0 auto;margin-right:0;display:flex}
+  .google-header-button{display:inline-flex!important;min-height:38px;white-space:nowrap;padding:0 10px;font-size:10px}
+  .mobile-login-action{display:flex!important;align-items:center;gap:7px;justify-content:flex-start;border:0;background:#edf8f7;color:#087f7a;border-radius:10px;padding:11px 12px;font-weight:800}
+  .login-modal{width:100%;max-height:calc(100svh - 16px);overflow-y:auto;overscroll-behavior:contain;padding:28px 18px 18px}
+  .login-modal .auth-tabs{position:sticky;top:0;z-index:4;padding:5px;margin:0 -2px 15px;background:#f3f7fa;box-shadow:0 5px 12px rgba(12,34,55,.06)}
+  .login-modal .login-divider{margin-top:12px}
+  .login-modal .text-button{min-height:38px;margin-top:8px}
+  .password-form form{padding-bottom:2px}
+}
