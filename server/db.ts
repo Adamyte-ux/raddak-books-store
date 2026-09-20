@@ -9,7 +9,7 @@ export async function getDb() { if (!_db && process.env.DATABASE_URL) { try { _d
 export async function upsertUser(user: InsertUser): Promise<void> {
   if (!user.openId) throw new Error("User openId is required for upsert");
   const db = await getDb(); if (!db) return;
-  const isOwner = user.openId === ENV.ownerOpenId;
+  const isOwner = user.openId === ENV.ownerOpenId || (!!ENV.adminEmail && user.email?.toLowerCase() === ENV.adminEmail.toLowerCase());
   const values: InsertUser = { openId: user.openId };
   const updateSet: Record<string, unknown> = {};
   const textFields = ["name", "email", "loginMethod"] as const;

@@ -1,9 +1,11 @@
-import { COOKIE_NAME } from "@shared/const";
+import { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
-import { createProduct, listAllProducts, listPublishedProducts, listSavedPaymentMethods, listUserPurchases, recordPaidPurchase, savePaymentVault } from "./db";
+import { createProduct, listAllProducts, listPublishedProducts, listSavedPaymentMethods, listUserPurchases, recordPaidPurchase, savePaymentVault, upsertUser } from "./db";
 import { capturePayPalOrder, currentPaymentConfig, getPaymentProvider } from "./payments";
+import { verifyGoogleCredential } from "./google-auth";
+import { sdk } from "./_core/sdk";
 import { z } from "zod";
 
 const productInput = z.object({ slug: z.string().min(2).max(180), title: z.string().min(2).max(255), language: z.string().min(2).max(40), description: z.string().min(2), priceCents: z.number().int().positive(), currency: z.string().length(3), coverUrl: z.string().url().or(z.string().startsWith("/")), fileKey: z.string().min(1), fileName: z.string().min(1).max(255), pages: z.string().max(40).optional() });
@@ -12,6 +14,14 @@ export const appRouter = router({
   system: systemRouter,
   auth: router({
     me: publicProcedure.query(opts => opts.ctx.user),
+    googleLogin: publicProcedure.input(z.object({ credential: z.string().min(20) })).mutation(async ({ input, ctx }) => {
+      const googleUser = await verifyGoogleCredential(input.credential);
+      await upsertUser({ openId: googleUser.openId, name: googleUser.name, email: googleUser.email, loginMethod: "google", lastSignedIn: new Date() });
+      const sessionToken = await sdk.createSessionToken(googleUser.openId, { name: googleUser.name, expiresInMs: ONE_YEAR_MS });
+      const cookieOptions = getSessionCookieOptions(ctx.req);
+      ctx.res.cookie(COOKIE_NAME, sessionToken, { ...cookieOptions, maxAge: ONE_YEAR_MS });
+      return { success: true } as const;
+    }),
     logout: publicProcedure.mutation(({ ctx }) => { const cookieOptions = getSessionCookieOptions(ctx.req); ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 }); return { success: true } as const; }),
   }),
   catalog: router({

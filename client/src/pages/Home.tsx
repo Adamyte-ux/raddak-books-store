@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
-import { startLogin } from "@/const";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import {
@@ -90,6 +89,7 @@ export default function Home() {
   const [mobileMenu, setMobileMenu] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
+  const [showLogin, setShowLogin] = useState(false);
   const { user, isAuthenticated, logout } = useAuth();
   const canManage = user?.role === "admin";
   const catalogQuery = trpc.catalog.list.useQuery(undefined, { retry: false });
@@ -98,6 +98,7 @@ export default function Home() {
   const paymentStatusQuery = trpc.catalog.paymentStatus.useQuery(undefined, { retry: false });
   const createCheckoutMutation = trpc.catalog.createCheckout.useMutation({ onSuccess: (result) => { window.location.href = result.checkoutUrl; }, onError: (error) => toast(error.message || "تعذر بدء الدفع") });
   const capturePayPalMutation = trpc.catalog.capturePayPal.useMutation({ onSuccess: () => { const productId = new URLSearchParams(window.location.search).get("productId"); if (productId) setPurchased((items) => items.includes(productId) ? items : [...items, productId]); window.history.replaceState({}, "", window.location.pathname); toast("تم تأكيد الدفع وإضافة الكتاب إلى مشترياتك"); }, onError: () => toast("لم يتم تأكيد الدفع بعد") });
+  const requestLogin = () => setShowLogin(true);
 
   useEffect(() => {
     if (view === "admin" && !canManage) setView("store");
@@ -129,7 +130,7 @@ export default function Home() {
 
   const go = (nextView: View) => {
     if (nextView === "admin" && !canManage) {
-      startLogin();
+      requestLogin();
       return;
     }
     setView(nextView);
@@ -143,7 +144,7 @@ export default function Home() {
   };
 
   const buy = (product: Product) => {
-    if (!isAuthenticated) { startLogin(); return; }
+    if (!isAuthenticated) { requestLogin(); return; }
     setCheckoutProduct(product);
     setSelected(null);
   };
@@ -195,12 +196,12 @@ export default function Home() {
           <button className="mobile-menu-button" onClick={() => setMobileMenu((open) => !open)} aria-label="فتح القائمة"><Menu size={21} /></button>
           <nav className={`main-nav ${mobileMenu ? "is-open" : ""}`}>
             <button className={view === "store" ? "active" : ""} onClick={() => go("store")}>المتجر</button>
-            <button className={view === "library" ? "active" : ""} onClick={() => isAuthenticated ? go("library") : startLogin()}><ShoppingBag size={16} /> مشترياتي <span className="nav-count">{isAuthenticated ? purchased.length : ""}</span></button>
+            <button className={view === "library" ? "active" : ""} onClick={() => isAuthenticated ? go("library") : requestLogin()}><ShoppingBag size={16} /> مشترياتي <span className="nav-count">{isAuthenticated ? purchased.length : ""}</span></button>
             {canManage && <button className={view === "admin" ? "active" : ""} onClick={() => go("admin")}><LayoutDashboard size={16} /> لوحة الإدارة</button>}
           </nav>
           <div className="header-actions">
             <button className="icon-button" aria-label="مساعدة"><CircleHelp size={18} /></button>
-            {isAuthenticated ? <button className="avatar" onClick={() => void logout()}>{(user?.name || "م").slice(0, 1)}</button> : <button className="ghost-button header-login" onClick={startLogin}>تسجيل الدخول</button>}
+            {isAuthenticated ? <button className="avatar" onClick={() => void logout()}>{(user?.name || "م").slice(0, 1)}</button> : <button className="ghost-button header-login" onClick={requestLogin}>تسجيل الدخول عبر Google</button>}
           </div>
         </div>
       </header>
@@ -217,7 +218,7 @@ export default function Home() {
           />
         )}
         {view === "library" && (
-          isAuthenticated ? <LibraryView products={products.filter((product) => purchased.includes(product.id))} onSelect={setSelected} onStore={() => go("store")} /> : <LoginView onLogin={startLogin} />
+          isAuthenticated ? <LibraryView products={products.filter((product) => purchased.includes(product.id))} onSelect={setSelected} onStore={() => go("store")} /> : <LoginView onLogin={requestLogin} />
         )}
         {view === "admin" && canManage && (
             <AdminView products={adminProductsQuery.data?.length ? adminProductsQuery.data.map((product) => ({ id: String(product.id), title: product.title, language: product.language, price: `${(product.priceCents / 100).toFixed(2)} ${product.currency}`, description: product.description, cover: product.coverUrl, format: "PDF", pages: product.pages ?? "ملف رقمي", rating: "جديد" })) : products} onAdd={() => setShowAdd(true)} onStore={() => go("store")} />
@@ -234,6 +235,7 @@ export default function Home() {
 
       {selected && <ProductModal product={selected} isPurchased={purchased.includes(selected.id)} onClose={() => setSelected(null)} onBuy={buy} onLibrary={() => { setSelected(null); go("library"); }} />}
       {checkoutProduct && <CheckoutModal product={checkoutProduct} configured={Boolean(paymentStatusQuery.data?.configured)} onClose={() => setCheckoutProduct(null)} onPay={startPayment} />}
+      {showLogin && <LoginModal onClose={() => setShowLogin(false)} />}
       {showAdd && <AddProductModal onClose={() => setShowAdd(false)} onAdd={addProduct} />}
       {notice && <div className="toast"><Check size={17} /> {notice}</div>}
     </div>
@@ -283,6 +285,30 @@ function ProductCard({ product, onSelect, onBuy }: { product: Product; onSelect:
 
 function LoginView({ onLogin }: { onLogin: () => void }) {
   return <section className="page-section"><div className="container empty-state login-state"><span className="login-lock"><LockKeyhole size={26} /></span><span className="section-kicker">منطقة العملاء</span><h1>سجّل دخولك للوصول إلى مشترياتك</h1><p>كل عميل يرى كتبه التي اشتراها فقط، بينما تبقى لوحة الإدارة خاصة بصاحب المتجر.</p><button className="primary-button" onClick={onLogin}>تسجيل الدخول الآمن <ArrowLeft size={17} /></button></div></section>;
+}
+
+function LoginModal({ onClose }: { onClose: () => void }) {
+  return <ModalShell onClose={onClose}><div className="login-modal"><div className="checkout-icon"><LockKeyhole size={22} /></div><span className="section-kicker">دخول آمن</span><h2>تسجيل الدخول إلى ردّك</h2><p>استخدم حساب Google للوصول إلى مشترياتك. سيتم تحديد صلاحية المدير من الخادم فقط.</p><GoogleLoginButton /><button className="text-button" onClick={onClose}>العودة</button></div></ModalShell>;
+}
+
+function GoogleLoginButton() {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const loginMutation = trpc.auth.googleLogin.useMutation({ onSuccess: () => window.location.reload() });
+  useEffect(() => {
+    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
+    if (!clientId) return;
+    let attempts = 0;
+    const render = () => {
+      const google = (window as unknown as { google?: { accounts?: { id?: { initialize: (options: { client_id: string; callback: (response: { credential: string }) => void }) => void; renderButton: (element: HTMLElement, options: Record<string, unknown>) => void } } } }).google;
+      if (!google?.accounts?.id || !containerRef.current) { if (attempts++ < 20) window.setTimeout(render, 250); return; }
+      google.accounts.id.initialize({ client_id: clientId, callback: (response) => loginMutation.mutate({ credential: response.credential }) });
+      containerRef.current.replaceChildren();
+      google.accounts.id.renderButton(containerRef.current, { theme: "outline", size: "large", width: 300, text: "signin_with", locale: "ar" });
+    };
+    render();
+  }, [loginMutation]);
+  if (!import.meta.env.VITE_GOOGLE_CLIENT_ID) return <div className="google-not-ready">أضف `VITE_GOOGLE_CLIENT_ID` إلى إعدادات الواجهة لتفعيل زر Google.</div>;
+  return <div className="google-login-wrap"><div ref={containerRef} /><small>تسجيل الدخول محمي عبر Google</small></div>;
 }
 
 function LibraryView({ products, onSelect, onStore }: { products: Product[]; onSelect: (product: Product) => void; onStore: () => void }) {
