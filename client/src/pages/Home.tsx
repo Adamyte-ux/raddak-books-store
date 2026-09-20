@@ -188,11 +188,12 @@ export default function Home() {
 
       <main>
         {view === "store" && (
-          <StoreView
+            <StoreView
             products={visibleProducts}
             searchTerm={searchTerm}
             setSearchTerm={setSearchTerm}
             onSelect={setSelected}
+            onBuy={buy}
             onLibrary={() => go("library")}
           />
         )}
@@ -220,7 +221,7 @@ export default function Home() {
   );
 }
 
-function StoreView({ products, searchTerm, setSearchTerm, onSelect, onLibrary }: { products: Product[]; searchTerm: string; setSearchTerm: (value: string) => void; onSelect: (product: Product) => void; onLibrary: () => void }) {
+function StoreView({ products, searchTerm, setSearchTerm, onSelect, onBuy, onLibrary }: { products: Product[]; searchTerm: string; setSearchTerm: (value: string) => void; onSelect: (product: Product) => void; onBuy: (product: Product) => void; onLibrary: () => void }) {
   return (
     <>
       <section className="hero-section">
@@ -246,7 +247,7 @@ function StoreView({ products, searchTerm, setSearchTerm, onSelect, onLibrary }:
       <section className="products-section" id="products">
         <div className="container">
           <div className="section-heading"><div><span className="section-kicker">ابدأ من هنا</span><h2>كتب تساعدك <span>تتقدم</span></h2><p>اختر الدليل المناسب لك، وابدأ بخطوة واضحة اليوم.</p></div><div className="search-box"><Search size={18} /><input value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="ابحث في الكتب..." /></div></div>
-          <div className="product-grid">{products.map((product) => <ProductCard key={product.id} product={product} onSelect={onSelect} />)}</div>
+          <div className="product-grid">{products.map((product) => <ProductCard key={product.id} product={product} onSelect={onSelect} onBuy={onBuy} />)}</div>
           {products.length === 0 && <div className="empty-state"><Search size={28} /><h3>لا توجد نتائج</h3><p>جرّب كلمة بحث مختلفة.</p></div>}
         </div>
       </section>
@@ -257,8 +258,8 @@ function StoreView({ products, searchTerm, setSearchTerm, onSelect, onLibrary }:
 
 function Benefit({ icon, title, text }: { icon: React.ReactNode; title: string; text: string }) { return <div className="benefit"><span className="benefit-icon">{icon}</span><span><b>{title}</b><small>{text}</small></span></div>; }
 
-function ProductCard({ product, onSelect }: { product: Product; onSelect: (product: Product) => void }) {
-  return <article className="product-card"><div className="product-cover-wrap"><img src={product.cover} alt={product.title} /><span className="product-badge">{product.badge}</span><button className="cover-view" onClick={() => onSelect(product)} aria-label={`عرض ${product.title}`}><ExternalLink size={16} /></button></div><div className="product-card-body"><div className="product-meta"><span>{product.language}</span><span><Star size={13} fill="currentColor" /> {product.rating}</span></div><h3>{product.title}</h3><p>{product.description}</p><div className="product-bottom"><div><strong>{product.price}</strong>{product.oldPrice && <del>{product.oldPrice}</del>}</div><button className="small-button" onClick={() => onSelect(product)}>عرض التفاصيل <ChevronLeft size={15} /></button></div></div></article>;
+function ProductCard({ product, onSelect, onBuy }: { product: Product; onSelect: (product: Product) => void; onBuy: (product: Product) => void }) {
+  return <article className="product-card"><div className="product-cover-wrap"><img src={product.cover} alt={product.title} /><span className="product-badge">{product.badge}</span><button className="cover-view" onClick={() => onSelect(product)} aria-label={`عرض ${product.title}`}><ExternalLink size={16} /></button></div><div className="product-card-body"><div className="product-meta"><span>{product.language}</span><span><Star size={13} fill="currentColor" /> {product.rating}</span></div><h3>{product.title}</h3><p>{product.description}</p><div className="product-bottom"><div><strong>{product.price}</strong>{product.oldPrice && <del>{product.oldPrice}</del>}</div><div className="product-actions"><button className="small-button" onClick={() => onSelect(product)}>التفاصيل <ChevronLeft size={15} /></button><button className="buy-button" onClick={() => onBuy(product)}>شراء الآن <ShoppingBag size={15} /></button></div></div></div></article>;
 }
 
 function LoginView({ onLogin }: { onLogin: () => void }) {
