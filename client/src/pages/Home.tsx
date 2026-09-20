@@ -187,6 +187,7 @@ export default function Home() {
 
   return (
     <div className="app-shell" dir="rtl">
+      <div className="announcement-bar"><span><Sparkles size={13} /> Raddak / Digital knowledge for ambitious builders</span><span className="announcement-status"><i /> شحن رقمي فوري حول العالم</span></div>
       <header className="site-header">
         <div className="container header-inner">
           <button className="brand" onClick={() => go("store")} aria-label="العودة للرئيسية">
@@ -196,12 +197,13 @@ export default function Home() {
           <button className="mobile-menu-button" onClick={() => setMobileMenu((open) => !open)} aria-label="فتح القائمة"><Menu size={21} /></button>
           <nav className={`main-nav ${mobileMenu ? "is-open" : ""}`}>
             <button className={view === "store" ? "active" : ""} onClick={() => go("store")}>المتجر</button>
+            <button onClick={() => document.getElementById("why-raddak")?.scrollIntoView({ behavior: "smooth" })}>لماذا ردّك؟</button>
             <button className={view === "library" ? "active" : ""} onClick={() => isAuthenticated ? go("library") : requestLogin()}><ShoppingBag size={16} /> مشترياتي <span className="nav-count">{isAuthenticated ? purchased.length : ""}</span></button>
             {canManage && <button className={view === "admin" ? "active" : ""} onClick={() => go("admin")}><LayoutDashboard size={16} /> لوحة الإدارة</button>}
           </nav>
           <div className="header-actions">
             <button className="icon-button" aria-label="مساعدة"><CircleHelp size={18} /></button>
-            {isAuthenticated ? <button className="avatar" onClick={() => void logout()}>{(user?.name || "م").slice(0, 1)}</button> : <button className="ghost-button header-login" onClick={requestLogin}>تسجيل الدخول عبر Google</button>}
+            {isAuthenticated ? <button className="avatar" onClick={() => void logout()} title="تسجيل الخروج">{(user?.name || "م").slice(0, 1)}</button> : <button className="google-header-button" onClick={requestLogin}><span className="google-g">G</span> تسجيل الدخول</button>}
           </div>
         </div>
       </header>
@@ -248,26 +250,27 @@ function StoreView({ products, searchTerm, setSearchTerm, onSelect, onBuy, onLib
       <section className="hero-section">
         <div className="container hero-grid">
           <div className="hero-copy">
-            <div className="eyebrow"><Sparkles size={15} /> متجر ردّك الرقمي</div>
-            <h1>طوّر شغلك،<br /><span>ردّ أذكى.</span></h1>
-            <p>كتب عملية مختصرة تساعد أصحاب المشاريع على تنظيم خدمة العملاء، تحسين الردود، وبناء أنظمة أسهل للنمو.</p>
-            <div className="hero-buttons"><button className="primary-button" onClick={() => document.getElementById("products")?.scrollIntoView({ behavior: "smooth" })}>استكشف الكتب <ArrowLeft size={18} /></button><button className="ghost-button" onClick={onLibrary}>مشترياتي <ShoppingBag size={17} /></button></div>
-            <div className="hero-proof"><div className="avatars"><span>ر</span><span>س</span><span>م</span></div><div><strong>محتوى عملي، بدون تعقيد</strong><small>مصمم لأصحاب المشاريع العربية</small></div></div>
+            <div className="eyebrow"><span className="eyebrow-dot" /> Raddak digital knowledge house</div>
+            <h1>أفكار أوضح.<br /><span>أعمال أذكى.</span></h1>
+            <p>كتب رقمية منتقاة لأصحاب المشاريع الذين يريدون أن يردّوا أسرع، يبيعوا بذكاء، ويبنون أنظمة تكبر معهم.</p>
+            <div className="hero-buttons"><button className="primary-button hero-cta" onClick={() => document.getElementById("products")?.scrollIntoView({ behavior: "smooth" })}>استكشف المجموعة <ArrowLeft size={18} /></button><button className="ghost-button" onClick={onLibrary}>مكتبتك الخاصة <ShoppingBag size={17} /></button></div>
+            <div className="hero-proof"><div className="avatars"><span>ر</span><span>س</span><span>م</span></div><div><strong>مختصر، عملي، قابل للتطبيق</strong><small>مصمم بعقلية عالمية وبروح عربية</small></div></div>
+            <div className="hero-stats"><div><strong>02</strong><span>إصدارات جاهزة</span></div><div><strong>24/7</strong><span>وصول لمكتبتك</span></div><div><strong>PDF</strong><span>تنزيل فوري</span></div></div>
           </div>
           <div className="hero-visual">
             <div className="glow-orb orb-one" /><div className="glow-orb orb-two" />
             <div className="floating-card card-top"><span className="mini-icon cyan"><Check size={15} /></span><span><b>رد أسرع</b><small>تواصل أفضل</small></span></div>
-            <div className="book-stack"><div className="book-shadow" /><img src={covers.arabic} alt="غلاف دليل أتمتة خدمة العملاء" /><span className="book-chip">PDF • 15 صفحة</span></div>
+            <div className="book-stack"><div className="book-shadow" /><img src={covers.arabic} alt="غلاف دليل أتمتة خدمة العملاء" /><span className="book-chip">EDITORIAL 01 · PDF</span></div>
             <div className="floating-card card-bottom"><span className="mini-icon coral"><TrendingUp size={15} /></span><span><b>مبيعات أكثر</b><small>نظام قابل للتطبيق</small></span></div>
           </div>
         </div>
       </section>
 
-      <section className="benefit-strip"><div className="container benefits"><Benefit icon={<LockKeyhole />} title="وصول خاص" text="ملفاتك تبقى داخل مشترياتك" /><Benefit icon={<BookOpen />} title="محتوى مختصر" text="تعلم ما تحتاجه بسرعة" /><Benefit icon={<PlayCircle />} title="طبّق مباشرة" text="قوالب وأمثلة جاهزة" /></div></section>
+      <section className="benefit-strip" id="why-raddak"><div className="container benefits"><Benefit icon={<LockKeyhole />} title="مكتبتك، أينما كنت" text="وصول خاص وآمن من أي جهاز" /><Benefit icon={<BookOpen />} title="أفكار بدون ضجيج" text="محتوى مركز يحترم وقتك" /><Benefit icon={<PlayCircle />} title="من القراءة إلى الفعل" text="خطوات وقوالب تبدأ بها اليوم" /></div></section>
 
       <section className="products-section" id="products">
         <div className="container">
-          <div className="section-heading"><div><span className="section-kicker">ابدأ من هنا</span><h2>كتب تساعدك <span>تتقدم</span></h2><p>اختر الدليل المناسب لك، وابدأ بخطوة واضحة اليوم.</p></div><div className="search-box"><Search size={18} /><input value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="ابحث في الكتب..." /></div></div>
+          <div className="section-heading"><div><span className="section-kicker">THE COLLECTION · 01</span><h2>مختارات تبني <span>زخمك</span></h2><p>لا مزيد من المحتوى المكرر. خذ الفكرة، طبّقها، وشاهد الفرق.</p></div><div className="search-box"><Search size={18} /><input value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="ابحث في المجموعة..." /></div></div>
           <div className="product-grid">{products.map((product) => <ProductCard key={product.id} product={product} onSelect={onSelect} onBuy={onBuy} />)}</div>
           {products.length === 0 && <div className="empty-state"><Search size={28} /><h3>لا توجد نتائج</h3><p>جرّب كلمة بحث مختلفة.</p></div>}
         </div>
@@ -280,7 +283,7 @@ function StoreView({ products, searchTerm, setSearchTerm, onSelect, onBuy, onLib
 function Benefit({ icon, title, text }: { icon: React.ReactNode; title: string; text: string }) { return <div className="benefit"><span className="benefit-icon">{icon}</span><span><b>{title}</b><small>{text}</small></span></div>; }
 
 function ProductCard({ product, onSelect, onBuy }: { product: Product; onSelect: (product: Product) => void; onBuy: (product: Product) => void }) {
-  return <article className="product-card"><div className="product-cover-wrap"><img src={product.cover} alt={product.title} /><span className="product-badge">{product.badge}</span><button className="cover-view" onClick={() => onSelect(product)} aria-label={`عرض ${product.title}`}><ExternalLink size={16} /></button></div><div className="product-card-body"><div className="product-meta"><span>{product.language}</span><span><Star size={13} fill="currentColor" /> {product.rating}</span></div><h3>{product.title}</h3><p>{product.description}</p><div className="product-bottom"><div><strong>{product.price}</strong>{product.oldPrice && <del>{product.oldPrice}</del>}</div><div className="product-actions"><button className="small-button" onClick={() => onSelect(product)}>التفاصيل <ChevronLeft size={15} /></button><button className="buy-button" onClick={() => onBuy(product)}>شراء الآن <ShoppingBag size={15} /></button></div></div></div></article>;
+  return <article className="product-card"><div className="product-cover-wrap"><img src={product.cover} alt={product.title} /><span className="product-badge">{product.badge || "DIGITAL EDITION"}</span><button className="cover-view" onClick={() => onSelect(product)} aria-label={`عرض ${product.title}`}><ExternalLink size={16} /></button></div><div className="product-card-body"><div className="product-meta"><span>{product.language}</span><span><Star size={13} fill="currentColor" /> {product.rating}</span></div><div className="edition-label">{product.format} · {product.pages}</div><h3>{product.title}</h3><p>{product.description}</p><div className="product-bottom"><div><strong>{product.price}</strong>{product.oldPrice && <del>{product.oldPrice}</del>}</div><div className="product-actions"><button className="small-button" onClick={() => onSelect(product)}>استكشف <ChevronLeft size={15} /></button><button className="buy-button" onClick={() => onBuy(product)}>احصل عليه <ShoppingBag size={15} /></button></div></div></div></article>;
 }
 
 function LoginView({ onLogin }: { onLogin: () => void }) {
