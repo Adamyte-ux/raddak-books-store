@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import {
@@ -218,7 +218,7 @@ export default function Home() {
           </nav>
           <div className="header-actions">
             <button className="icon-button" aria-label="مساعدة"><CircleHelp size={18} /></button>
-            {isAuthenticated ? <button className="avatar" onClick={() => void logout()} title="تسجيل الخروج">{(user?.name || "م").slice(0, 1)}</button> : <button className="google-header-button" onClick={requestLogin}><span className="google-g">G</span> تسجيل الدخول</button>}
+            {isAuthenticated ? <button className="avatar" onClick={() => void logout()} title="تسجيل الخروج">{(user?.name || "م").slice(0, 1)}</button> : <button className="login-header-button" onClick={requestLogin}><LogIn size={16} /> تسجيل الدخول</button>}
           </div>
         </div>
       </header>
@@ -306,7 +306,7 @@ function LoginView({ onLogin }: { onLogin: () => void }) {
 }
 
 function LoginModal({ onClose }: { onClose: () => void }) {
-  return <ModalShell onClose={onClose}><div className="login-modal"><div className="checkout-icon"><LockKeyhole size={22} /></div><span className="section-kicker">دخول آمن</span><h2>أهلًا بك في ردّك</h2><p>ادخل إلى مكتبتك الخاصة، أو استخدم Google للوصول السريع.</p><GoogleLoginButton /><div className="login-divider"><span>أو بالبريد الإلكتروني</span></div><EmailPasswordForm /><button className="text-button" onClick={onClose}>العودة</button></div></ModalShell>;
+  return <ModalShell onClose={onClose}><div className="login-modal"><div className="checkout-icon"><LockKeyhole size={22} /></div><span className="section-kicker">دخول آمن</span><h2>أهلًا بك في ردّك</h2><p>ادخل إلى مكتبتك الخاصة باستخدام بريدك الإلكتروني وكلمة المرور.</p><EmailPasswordForm /><button className="text-button" onClick={onClose}>العودة</button></div></ModalShell>;
 }
 
 function EmailPasswordForm() {
@@ -320,26 +320,6 @@ function EmailPasswordForm() {
   const pending = loginMutation.isPending || registerMutation.isPending;
   const submit = (event: React.FormEvent) => { event.preventDefault(); setError(null); if (mode === "login") loginMutation.mutate({ email, password }); else registerMutation.mutate({ email, password, name }); };
   return <div className="password-form"><div className="auth-tabs"><button className={mode === "login" ? "active" : ""} onClick={() => setMode("login")}>تسجيل الدخول</button><button className={mode === "register" ? "active" : ""} onClick={() => setMode("register")}>حساب جديد</button></div><form onSubmit={submit}>{mode === "register" && <label><span>الاسم</span><div className="field-shell"><UserCircle size={16} /><input value={name} onChange={(event) => setName(event.target.value)} placeholder="اسمك" required /></div></label>}<label><span>البريد أو اسم المستخدم</span><div className="field-shell"><Mail size={16} /><input value={email} onChange={(event) => setEmail(event.target.value)} placeholder={mode === "login" ? "بريدك الإلكتروني" : "you@example.com"} required /></div></label><label><span>كلمة المرور</span><div className="field-shell"><KeyRound size={16} /><input type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder={mode === "login" ? "كلمة المرور" : "8 أحرف على الأقل"} minLength={mode === "register" ? 8 : 1} required /></div></label>{mode === "login" && <small className="demo-hint">استخدم بريدك الإلكتروني وكلمة المرور للوصول إلى حسابك.</small>}{error && <div className="form-error">{error}</div>}<button className="primary-button full-width" type="submit" disabled={pending}>{pending ? "جارٍ التحقق..." : mode === "login" ? <><LogIn size={16} /> دخول بالبريد</> : "إنشاء الحساب"}</button></form></div>;
-}
-
-function GoogleLoginButton() {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const loginMutation = trpc.auth.googleLogin.useMutation({ onSuccess: () => window.location.reload() });
-  useEffect(() => {
-    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
-    if (!clientId) return;
-    let attempts = 0;
-    const render = () => {
-      const google = (window as unknown as { google?: { accounts?: { id?: { initialize: (options: { client_id: string; callback: (response: { credential: string }) => void }) => void; renderButton: (element: HTMLElement, options: Record<string, unknown>) => void } } } }).google;
-      if (!google?.accounts?.id || !containerRef.current) { if (attempts++ < 20) window.setTimeout(render, 250); return; }
-      google.accounts.id.initialize({ client_id: clientId, callback: (response) => loginMutation.mutate({ credential: response.credential }) });
-      containerRef.current.replaceChildren();
-      google.accounts.id.renderButton(containerRef.current, { theme: "outline", size: "large", width: 300, text: "signin_with", locale: "ar" });
-    };
-    render();
-  }, [loginMutation]);
-  if (!import.meta.env.VITE_GOOGLE_CLIENT_ID) return <div className="google-not-ready">أضف `VITE_GOOGLE_CLIENT_ID` إلى إعدادات الواجهة لتفعيل زر Google.</div>;
-  return <div className="google-login-wrap"><div ref={containerRef} /><small>تسجيل الدخول محمي عبر Google</small></div>;
 }
 
 function LibraryView({ products, onSelect, onStore }: { products: Product[]; onSelect: (product: Product) => void; onStore: () => void }) {

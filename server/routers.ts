@@ -4,7 +4,6 @@ import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { createLocalUser, createProduct, getAnalytics, getUserByEmail, getUserReview, hasPaidPurchase, listAllProducts, listProductReviews, listPublishedProducts, listSavedPaymentMethods, listUserPurchases, recordPaidPurchase, savePaymentVault, upsertReview, upsertUser, updateLastSignedIn, verifyPassword } from "./db";
 import { capturePayPalOrder, currentPaymentConfig, getPaymentProvider } from "./payments";
-import { verifyGoogleCredential } from "./google-auth";
 import { sdk } from "./_core/sdk";
 import { z } from "zod";
 
@@ -20,12 +19,6 @@ export const appRouter = router({
   system: systemRouter,
   auth: router({
     me: publicProcedure.query(opts => opts.ctx.user),
-    googleLogin: publicProcedure.input(z.object({ credential: z.string().min(20) })).mutation(async ({ input, ctx }) => {
-      const googleUser = await verifyGoogleCredential(input.credential);
-      await upsertUser({ openId: googleUser.openId, name: googleUser.name, email: googleUser.email, loginMethod: "google", lastSignedIn: new Date() });
-      await establishSession(googleUser.openId, googleUser.name, ctx);
-      return { success: true } as const;
-    }),
     passwordLogin: publicProcedure.input(z.object({ email: z.string().min(3).max(320), password: z.string().min(1).max(120) })).mutation(async ({ input, ctx }) => {
       const email = input.email.trim().toLowerCase();
       const user = await getUserByEmail(email);
