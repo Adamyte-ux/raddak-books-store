@@ -1,4 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { startLogin } from "@/const";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { trpc } from "@/lib/trpc";
 import {
   ArrowLeft,
   ArrowUpLeft,
@@ -87,6 +90,24 @@ export default function Home() {
   const [mobileMenu, setMobileMenu] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
+  const { user, isAuthenticated, logout } = useAuth();
+  const canManage = user?.role === "admin";
+  const catalogQuery = trpc.catalog.list.useQuery(undefined, { retry: false });
+  const adminProductsQuery = trpc.admin.products.useQuery(undefined, { enabled: canManage, retry: false });
+  const createProductMutation = trpc.admin.createProduct.useMutation();
+
+  useEffect(() => {
+    if (view === "admin" && !canManage) setView("store");
+  }, [canManage, view]);
+
+  useEffect(() => {
+    if (!catalogQuery.data?.length) return;
+    setProducts(catalogQuery.data.map((product) => ({
+      id: String(product.id), title: product.title, language: product.language === "ar" ? "النسخة العربية" : product.language,
+      price: `${(product.priceCents / 100).toFixed(2)} ${product.currency}`, description: product.description,
+      cover: product.coverUrl, format: "PDF", pages: product.pages ?? "ملف رقمي", rating: "جديد",
+    })));
+  }, [catalogQuery.data]);
 
   const visibleProducts = useMemo(
     () =>
@@ -97,6 +118,10 @@ export default function Home() {
   );
 
   const go = (nextView: View) => {
+    if (nextView === "admin" && !canManage) {
+      startLogin();
+      return;
+    }
     setView(nextView);
     setMobileMenu(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -124,8 +149,20 @@ export default function Home() {
 
   const addProduct = (product: Product) => {
     setProducts((items) => [...items, product]);
+    createProductMutation.mutate({
+      slug: product.id,
+      title: product.title,
+      language: "ar",
+      description: product.description,
+      priceCents: Math.round(Number(product.price.replace(/[^0-9.]/g, "")) * 100) || 500,
+      currency: "JOD",
+      coverUrl: product.cover,
+      fileKey: product.cover.replace("/manus-storage/", ""),
+      fileName: `${product.id}.pdf`,
+      pages: product.pages,
+    });
     setShowAdd(false);
-    toast("تمت إضافة المنتج إلى المتجر التجريبي");
+    toast("تمت إضافة المنتج — سيظهر بعد حفظه في قاعدة البيانات");
   };
 
   return (
@@ -139,12 +176,12 @@ export default function Home() {
           <button className="mobile-menu-button" onClick={() => setMobileMenu((open) => !open)} aria-label="فتح القائمة"><Menu size={21} /></button>
           <nav className={`main-nav ${mobileMenu ? "is-open" : ""}`}>
             <button className={view === "store" ? "active" : ""} onClick={() => go("store")}>المتجر</button>
-            <button className={view === "library" ? "active" : ""} onClick={() => go("library")}><ShoppingBag size={16} /> مشترياتي <span className="nav-count">{purchased.length}</span></button>
-            <button className={view === "admin" ? "active" : ""} onClick={() => go("admin")}><LayoutDashboard size={16} /> لوحة الإدارة</button>
+            <button className={view === "library" ? "active" : ""} onClick={() => isAuthenticated ? go("library") : startLogin()}><ShoppingBag size={16} /> مشترياتي <span className="nav-count">{isAuthenticated ? purchased.length : ""}</span></button>
+            {canManage && <button className={view === "admin" ? "active" : ""} onClick={() => go("admin")}><LayoutDashboard size={16} /> لوحة الإدارة</button>}
           </nav>
           <div className="header-actions">
             <button className="icon-button" aria-label="مساعدة"><CircleHelp size={18} /></button>
-            <button className="avatar" onClick={() => go("library")}>م</button>
+            {isAuthenticated ? <button className="avatar" onClick={() => void logout()}>{(user?.name || "م").slice(0, 1)}</button> : <button className="ghost-button header-login" onClick={startLogin}>تسجيل الدخول</button>}
           </div>
         </div>
       </header>
@@ -160,10 +197,10 @@ export default function Home() {
           />
         )}
         {view === "library" && (
-          <LibraryView products={products.filter((product) => purchased.includes(product.id))} onSelect={setSelected} onStore={() => go("store")} />
+          isAuthenticated ? <LibraryView products={products.filter((product) => purchased.includes(product.id))} onSelect={setSelected} onStore={() => go("store")} /> : <LoginView onLogin={startLogin} />
         )}
-        {view === "admin" && (
-          <AdminView products={products} onAdd={() => setShowAdd(true)} onStore={() => go("store")} />
+        {view === "admin" && canManage && (
+            <AdminView products={adminProductsQuery.data?.length ? adminProductsQuery.data.map((product) => ({ id: String(product.id), title: product.title, language: product.language, price: `${(product.priceCents / 100).toFixed(2)} ${product.currency}`, description: product.description, cover: product.coverUrl, format: "PDF", pages: product.pages ?? "ملف رقمي", rating: "جديد" })) : products} onAdd={() => setShowAdd(true)} onStore={() => go("store")} />
         )}
       </main>
 
@@ -224,6 +261,10 @@ function ProductCard({ product, onSelect }: { product: Product; onSelect: (produ
   return <article className="product-card"><div className="product-cover-wrap"><img src={product.cover} alt={product.title} /><span className="product-badge">{product.badge}</span><button className="cover-view" onClick={() => onSelect(product)} aria-label={`عرض ${product.title}`}><ExternalLink size={16} /></button></div><div className="product-card-body"><div className="product-meta"><span>{product.language}</span><span><Star size={13} fill="currentColor" /> {product.rating}</span></div><h3>{product.title}</h3><p>{product.description}</p><div className="product-bottom"><div><strong>{product.price}</strong>{product.oldPrice && <del>{product.oldPrice}</del>}</div><button className="small-button" onClick={() => onSelect(product)}>عرض التفاصيل <ChevronLeft size={15} /></button></div></div></article>;
 }
 
+function LoginView({ onLogin }: { onLogin: () => void }) {
+  return <section className="page-section"><div className="container empty-state login-state"><span className="login-lock"><LockKeyhole size={26} /></span><span className="section-kicker">منطقة العملاء</span><h1>سجّل دخولك للوصول إلى مشترياتك</h1><p>كل عميل يرى كتبه التي اشتراها فقط، بينما تبقى لوحة الإدارة خاصة بصاحب المتجر.</p><button className="primary-button" onClick={onLogin}>تسجيل الدخول الآمن <ArrowLeft size={17} /></button></div></section>;
+}
+
 function LibraryView({ products, onSelect, onStore }: { products: Product[]; onSelect: (product: Product) => void; onStore: () => void }) {
   return <section className="page-section"><div className="container"><div className="page-heading"><div><span className="section-kicker">منطقتك الخاصة</span><h1>مشترياتي</h1><p>كل الكتب التي حصلت عليها محفوظة هنا، ويمكنك الوصول إليها في أي وقت.</p></div><button className="primary-button" onClick={onStore}>تصفح المتجر <ArrowLeft size={18} /></button></div><div className="library-banner"><div className="library-banner-icon"><LockKeyhole /></div><div><strong>محتوى خاص بك</strong><p>الملفات لا تظهر إلا داخل حساب المشتري.</p></div><span className="secure-pill"><Check size={14} /> محمي</span></div>{products.length ? <div className="library-grid">{products.map((product) => <article className="library-card" key={product.id}><img src={product.cover} alt={product.title} /><div><span className="owned-pill"><Check size={13} /> تم الشراء</span><h3>{product.title}</h3><p>{product.format} · {product.pages}</p><button className="primary-button compact" onClick={() => onSelect(product)}><BookOpen size={16} /> فتح الكتاب</button></div></article>)}</div> : <div className="empty-state"><ShoppingBag size={30} /><h3>مشترياتك فارغة</h3><p>ابدأ بكتاب عملي من متجر ردّك.</p><button className="primary-button compact" onClick={onStore}>اذهب إلى المتجر</button></div>}</div></section>;
 }
@@ -236,7 +277,7 @@ function Stat({ icon, label, value, trend }: { icon: React.ReactNode; label: str
 
 function ModalShell({ children, onClose, wide = false }: { children: React.ReactNode; onClose: () => void; wide?: boolean }) { return <div className="modal-backdrop" onMouseDown={onClose}><div className={`modal-card ${wide ? "wide" : ""}`} onMouseDown={(event) => event.stopPropagation()}><button className="modal-close" onClick={onClose} aria-label="إغلاق"><X size={19} /></button>{children}</div></div>; }
 
-function ProductModal({ product, isPurchased, onClose, onBuy, onLibrary }: { product: Product; isPurchased: boolean; onClose: () => void; onBuy: (product: Product) => void; onLibrary: () => void }) { return <ModalShell onClose={onClose} wide><div className="detail-modal"><div className="detail-cover"><img src={product.cover} alt={product.title} /></div><div className="detail-copy"><span className="product-meta"><span>{product.language}</span><span><Star size={14} fill="currentColor" /> {product.rating}</span></span><h2>{product.title}</h2><p>{product.description}</p><div className="detail-features"><span><FileText size={17} /> {product.format}</span><span><BookOpen size={17} /> {product.pages}</span><span><LockKeyhole size={17} /> وصول خاص</span></div><div className="detail-price"><strong>{product.price}</strong>{product.oldPrice && <del>{product.oldPrice}</del>}</div>{isPurchased ? <button className="primary-button full-width" onClick={onLibrary}><BookOpen size={17} /> افتح من مشترياتي</button> : <button className="primary-button full-width" onClick={() => onBuy(product)}>احصل على الكتاب <ArrowLeft size={17} /></button>}<small className="modal-note"><LockKeyhole size={13} /> دفع آمن وتسليم رقمي تلقائي</small></div></div></ModalShell>; }
+function ProductModal({ product, isPurchased, onClose, onBuy, onLibrary }: { product: Product; isPurchased: boolean; onClose: () => void; onBuy: (product: Product) => void; onLibrary: () => void }) { const protectedDownload = /^\d+$/.test(product.id) ? `/api/library/${product.id}/download` : null; return <ModalShell onClose={onClose} wide><div className="detail-modal"><div className="detail-cover"><img src={product.cover} alt={product.title} /></div><div className="detail-copy"><span className="product-meta"><span>{product.language}</span><span><Star size={14} fill="currentColor" /> {product.rating}</span></span><h2>{product.title}</h2><p>{product.description}</p><div className="detail-features"><span><FileText size={17} /> {product.format}</span><span><BookOpen size={17} /> {product.pages}</span><span><LockKeyhole size={17} /> وصول خاص</span></div><div className="detail-price"><strong>{product.price}</strong>{product.oldPrice && <del>{product.oldPrice}</del>}</div>{isPurchased ? <>{protectedDownload ? <a className="primary-button full-width" href={protectedDownload}><Download size={17} /> تنزيل الكتاب</a> : <button className="primary-button full-width" onClick={onLibrary}><BookOpen size={17} /> افتح من مشترياتي</button>}</> : <button className="primary-button full-width" onClick={() => onBuy(product)}>احصل على الكتاب <ArrowLeft size={17} /></button>}<small className="modal-note"><LockKeyhole size={13} /> دفع آمن وتسليم رقمي تلقائي</small></div></div></ModalShell>; }
 
 function CheckoutModal({ product, onClose, onComplete }: { product: Product; onClose: () => void; onComplete: () => void }) { return <ModalShell onClose={onClose}><div className="checkout-modal"><div className="checkout-icon"><ShoppingBag size={22} /></div><span className="section-kicker">خطوة تجريبية</span><h2>تأكيد شراء الكتاب</h2><p>في النسخة النهائية سنضع هنا بوابة الدفع. الآن اضغط للتجربة وإضافة المنتج إلى مكتبتك.</p><div className="checkout-product"><img src={product.cover} alt="" /><div><strong>{product.title}</strong><span>{product.price} · تسليم فوري</span></div></div><button className="primary-button full-width" onClick={onComplete}>إتمام الدفع التجريبي <Check size={17} /></button><button className="text-button" onClick={onClose}>العودة</button></div></ModalShell>; }
 

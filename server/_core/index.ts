@@ -8,6 +8,9 @@ import { registerStorageProxy } from "./storageProxy";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
+import { getProductById, hasPaidPurchase, recordPaidPurchase } from "../db";
+import { getPaymentProvider } from "../payments";
+import { storageGetSignedUrl } from "../storage";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -31,6 +34,39 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
 async function startServer() {
   const app = express();
   const server = createServer(app);
+  app.post("/api/payments/lemonsqueezy/webhook", express.raw({ type: "application/json" }), async (req, res) => {
+    const rawBody = Buffer.isBuffer(req.body) ? req.body.toString("utf8") : "";
+    const signature = req.header("X-Signature");
+    if (!getPaymentProvider().verifyWebhook(rawBody, signature)) {
+      res.status(401).json({ error: "Invalid webhook signature" });
+      return;
+    }
+    try {
+      const payload = JSON.parse(rawBody) as { meta?: { event_name?: string; custom_data?: { productId?: string; userId?: string } }; data?: { id?: string } };
+      const custom = payload.meta?.custom_data;
+      if (payload.meta?.event_name === "order_created" && custom?.productId && custom?.userId) {
+        await recordPaidPurchase({ userId: Number(custom.userId), productId: Number(custom.productId), externalOrderId: payload.data?.id });
+      }
+      res.status(200).json({ received: true });
+    } catch (error) {
+      console.error("[Payments] Webhook processing failed:", error);
+      res.status(400).json({ error: "Invalid webhook payload" });
+    }
+  });
+  app.get("/api/library/:productId/download", async (req, res) => {
+    try {
+      const context = await createContext({ req, res } as any);
+      if (!context.user) { res.status(401).json({ error: "Login required" }); return; }
+      const productId = Number(req.params.productId);
+      const product = await getProductById(productId);
+      if (!product || !(await hasPaidPurchase(context.user.id, productId))) { res.status(403).json({ error: "Purchase required" }); return; }
+      const signedUrl = await storageGetSignedUrl(product.fileKey);
+      res.redirect(302, signedUrl);
+    } catch (error) {
+      console.error("[Library] Protected download failed:", error);
+      res.status(500).json({ error: "Download unavailable" });
+    }
+  });
   // Configure body parser with larger size limit for file uploads
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));

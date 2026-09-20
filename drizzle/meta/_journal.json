@@ -8,6 +8,13 @@
       "when": 1789871641856,
       "tag": "0000_parallel_wonder_man",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1789872337526,
+      "tag": "0001_spotty_shard",
+      "breakpoints": true
     }
   ]
 }
