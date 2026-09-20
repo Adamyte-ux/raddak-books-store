@@ -83,7 +83,7 @@ type View = "store" | "library" | "admin";
 export default function Home() {
   const [view, setView] = useState<View>("store");
   const [products, setProducts] = useState<Product[]>(initialProducts);
-  const [purchased, setPurchased] = useState<string[]>(["arabic-guide"]);
+  const [purchased, setPurchased] = useState<string[]>([]);
   const [selected, setSelected] = useState<Product | null>(null);
   const [checkoutProduct, setCheckoutProduct] = useState<Product | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -95,10 +95,20 @@ export default function Home() {
   const catalogQuery = trpc.catalog.list.useQuery(undefined, { retry: false });
   const adminProductsQuery = trpc.admin.products.useQuery(undefined, { enabled: canManage, retry: false });
   const createProductMutation = trpc.admin.createProduct.useMutation();
+  const paymentStatusQuery = trpc.catalog.paymentStatus.useQuery(undefined, { retry: false });
+  const createCheckoutMutation = trpc.catalog.createCheckout.useMutation({ onSuccess: (result) => { window.location.href = result.checkoutUrl; }, onError: (error) => toast(error.message || "تعذر بدء الدفع") });
+  const capturePayPalMutation = trpc.catalog.capturePayPal.useMutation({ onSuccess: () => { const productId = new URLSearchParams(window.location.search).get("productId"); if (productId) setPurchased((items) => items.includes(productId) ? items : [...items, productId]); window.history.replaceState({}, "", window.location.pathname); toast("تم تأكيد الدفع وإضافة الكتاب إلى مشترياتك"); }, onError: () => toast("لم يتم تأكيد الدفع بعد") });
 
   useEffect(() => {
     if (view === "admin" && !canManage) setView("store");
   }, [canManage, view]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const orderId = params.get("token");
+    const productId = Number(params.get("productId"));
+    if (isAuthenticated && orderId && Number.isInteger(productId) && productId > 0 && !capturePayPalMutation.isPending) capturePayPalMutation.mutate({ orderId, productId });
+  }, [isAuthenticated]);
 
   useEffect(() => {
     if (!catalogQuery.data?.length) return;
@@ -133,6 +143,7 @@ export default function Home() {
   };
 
   const buy = (product: Product) => {
+    if (!isAuthenticated) { startLogin(); return; }
     setCheckoutProduct(product);
     setSelected(null);
   };
@@ -145,6 +156,14 @@ export default function Home() {
     setCheckoutProduct(null);
     setView("library");
     toast("تمت إضافة المنتج إلى مشترياتك — هذه عملية دفع تجريبية");
+  };
+
+  const startPayment = (savePaymentMethod = false) => {
+    if (!checkoutProduct) return;
+    const productId = Number(checkoutProduct.id);
+    const amountCents = Math.round(Number(checkoutProduct.price.replace(/[^0-9.]/g, "")) * 100);
+    if (!Number.isInteger(productId) || !amountCents) return;
+    createCheckoutMutation.mutate({ productId, title: checkoutProduct.title, amountCents, currency: checkoutProduct.price.includes("$") ? "USD" : "JOD", email: user?.email ?? undefined, savePaymentMethod });
   };
 
   const addProduct = (product: Product) => {
@@ -214,7 +233,7 @@ export default function Home() {
       </footer>
 
       {selected && <ProductModal product={selected} isPurchased={purchased.includes(selected.id)} onClose={() => setSelected(null)} onBuy={buy} onLibrary={() => { setSelected(null); go("library"); }} />}
-      {checkoutProduct && <CheckoutModal product={checkoutProduct} onClose={() => setCheckoutProduct(null)} onComplete={completePurchase} />}
+      {checkoutProduct && <CheckoutModal product={checkoutProduct} configured={Boolean(paymentStatusQuery.data?.configured)} onClose={() => setCheckoutProduct(null)} onPay={startPayment} />}
       {showAdd && <AddProductModal onClose={() => setShowAdd(false)} onAdd={addProduct} />}
       {notice && <div className="toast"><Check size={17} /> {notice}</div>}
     </div>
@@ -271,7 +290,7 @@ function LibraryView({ products, onSelect, onStore }: { products: Product[]; onS
 }
 
 function AdminView({ products, onAdd, onStore }: { products: Product[]; onAdd: () => void; onStore: () => void }) {
-  return <section className="page-section admin-page"><div className="container"><div className="page-heading"><div><span className="section-kicker">مساحتك الإدارية</span><h1>لوحة الإدارة</h1><p>نموذج أولي لإدارة الكتب والطلبات من مكان واحد.</p></div><button className="ghost-button" onClick={onStore}><ExternalLink size={16} /> عرض المتجر</button></div><div className="stats-grid"><Stat icon={<TrendingUp />} label="إجمالي المبيعات" value="125.00 د.أ" trend="+18% هذا الشهر" /><Stat icon={<Users />} label="العملاء" value="32" trend="+6 عملاء جدد" /><Stat icon={<ShoppingBag />} label="الطلبات" value="41" trend="متوسط 4.1 يوميًا" /><Stat icon={<BookOpen />} label="المنتجات" value={String(products.length)} trend="تُدار من هنا" /></div><div className="admin-layout"><div className="admin-panel products-panel"><div className="panel-heading"><div><h2>المنتجات</h2><p>أضف أو عدّل المنتجات الرقمية.</p></div><button className="primary-button compact" onClick={onAdd}><Plus size={16} /> إضافة منتج</button></div><div className="admin-product-list">{products.map((product) => <div className="admin-product" key={product.id}><img src={product.cover} alt="" /><div className="admin-product-info"><strong>{product.title}</strong><small>{product.language} · {product.format} · {product.pages}</small></div><span className="status-pill"><Check size={13} /> منشور</span><button className="row-action" onClick={() => alert("هذه وظيفة تجريبية — التعديل الحقيقي سيضاف لاحقًا")}><ArrowUpLeft size={16} /></button></div>)}</div></div><div className="admin-panel quick-panel"><span className="panel-icon"><Sparkles size={19} /></span><h2>ما الخطوة التالية؟</h2><p>اربط بوابة الدفع، ثم فعّل التخزين المحمي حتى يحصل كل عميل على مشترياته فقط.</p><ul><li><Check size={15} /> بوابة دفع أردنية</li><li><Check size={15} /> روابط تحميل مؤقتة</li><li><Check size={15} /> تقارير المبيعات</li></ul><button className="ghost-button full-width" onClick={() => alert("سنربط هذه الميزات بعد اعتماد التصميم")}>خطة التطوير <ArrowLeft size={16} /></button></div></div></div></section>;
+  return <section className="page-section admin-page"><div className="container"><div className="page-heading"><div><span className="section-kicker">مساحتك الإدارية · adminuser</span><h1>لوحة الإدارة</h1><p>إدارة الكتب والطلبات والعملاء من مكان واحد.</p></div><button className="ghost-button" onClick={onStore}><ExternalLink size={16} /> عرض المتجر</button></div><div className="stats-grid"><Stat icon={<TrendingUp />} label="إجمالي المبيعات" value="125.00 د.أ" trend="+18% هذا الشهر" /><Stat icon={<Users />} label="العملاء" value="32" trend="+6 عملاء جدد" /><Stat icon={<ShoppingBag />} label="الطلبات" value="41" trend="متوسط 4.1 يوميًا" /><Stat icon={<BookOpen />} label="المنتجات" value={String(products.length)} trend="تُدار من هنا" /></div><div className="admin-layout"><div className="admin-panel products-panel"><div className="panel-heading"><div><h2>المنتجات</h2><p>أضف أو عدّل المنتجات الرقمية.</p></div><button className="primary-button compact" onClick={onAdd}><Plus size={16} /> إضافة منتج</button></div><div className="admin-product-list">{products.map((product) => <div className="admin-product" key={product.id}><img src={product.cover} alt="" /><div className="admin-product-info"><strong>{product.title}</strong><small>{product.language} · {product.format} · {product.pages}</small></div><span className="status-pill"><Check size={13} /> منشور</span><button className="row-action" onClick={() => alert("هذه الوظيفة ستتصل ببيانات المنتج المحفوظة")}><ArrowUpLeft size={16} /></button></div>)}</div></div><div className="admin-panel quick-panel"><span className="panel-icon"><Sparkles size={19} /></span><h2>الدفع والتسليم</h2><p>PayPal وVisa، ثم تنزيل محمي بعد تأكيد الدفع فقط.</p><ul><li><Check size={15} /> PayPal وVisa</li><li><Check size={15} /> روابط تحميل مؤقتة</li><li><Check size={15} /> مشتريات منفصلة لكل عميل</li></ul><button className="ghost-button full-width" onClick={() => alert("أضف مفاتيح PayPal من إعدادات المشروع لتفعيل الدفع الحقيقي")}>إعداد بوابة الدفع <ArrowLeft size={16} /></button></div></div></div></section>;
 }
 
 function Stat({ icon, label, value, trend }: { icon: React.ReactNode; label: string; value: string; trend: string }) { return <div className="stat-card"><span className="stat-icon">{icon}</span><small>{label}</small><strong>{value}</strong><span className="stat-trend">{trend}</span></div>; }
@@ -280,6 +299,6 @@ function ModalShell({ children, onClose, wide = false }: { children: React.React
 
 function ProductModal({ product, isPurchased, onClose, onBuy, onLibrary }: { product: Product; isPurchased: boolean; onClose: () => void; onBuy: (product: Product) => void; onLibrary: () => void }) { const protectedDownload = /^\d+$/.test(product.id) ? `/api/library/${product.id}/download` : null; return <ModalShell onClose={onClose} wide><div className="detail-modal"><div className="detail-cover"><img src={product.cover} alt={product.title} /></div><div className="detail-copy"><span className="product-meta"><span>{product.language}</span><span><Star size={14} fill="currentColor" /> {product.rating}</span></span><h2>{product.title}</h2><p>{product.description}</p><div className="detail-features"><span><FileText size={17} /> {product.format}</span><span><BookOpen size={17} /> {product.pages}</span><span><LockKeyhole size={17} /> وصول خاص</span></div><div className="detail-price"><strong>{product.price}</strong>{product.oldPrice && <del>{product.oldPrice}</del>}</div>{isPurchased ? <>{protectedDownload ? <a className="primary-button full-width" href={protectedDownload}><Download size={17} /> تنزيل الكتاب</a> : <button className="primary-button full-width" onClick={onLibrary}><BookOpen size={17} /> افتح من مشترياتي</button>}</> : <button className="primary-button full-width" onClick={() => onBuy(product)}>احصل على الكتاب <ArrowLeft size={17} /></button>}<small className="modal-note"><LockKeyhole size={13} /> دفع آمن وتسليم رقمي تلقائي</small></div></div></ModalShell>; }
 
-function CheckoutModal({ product, onClose, onComplete }: { product: Product; onClose: () => void; onComplete: () => void }) { return <ModalShell onClose={onClose}><div className="checkout-modal"><div className="checkout-icon"><ShoppingBag size={22} /></div><span className="section-kicker">خطوة تجريبية</span><h2>تأكيد شراء الكتاب</h2><p>في النسخة النهائية سنضع هنا بوابة الدفع. الآن اضغط للتجربة وإضافة المنتج إلى مكتبتك.</p><div className="checkout-product"><img src={product.cover} alt="" /><div><strong>{product.title}</strong><span>{product.price} · تسليم فوري</span></div></div><button className="primary-button full-width" onClick={onComplete}>إتمام الدفع التجريبي <Check size={17} /></button><button className="text-button" onClick={onClose}>العودة</button></div></ModalShell>; }
+function CheckoutModal({ product, configured, onClose, onPay }: { product: Product; configured: boolean; onClose: () => void; onPay: (savePaymentMethod: boolean) => void }) { const [savePaymentMethod, setSavePaymentMethod] = useState(false); const canPay = configured && /^\d+$/.test(product.id); return <ModalShell onClose={onClose}><div className="checkout-modal"><div className="checkout-icon"><ShoppingBag size={22} /></div><span className="section-kicker">دفع آمن</span><h2>إتمام شراء الكتاب</h2><p>اختر PayPal أو ادفع ببطاقة Visa من خلال PayPal. لا نرى رقم بطاقتك ولا نخزنه على موقعنا.</p><div className="checkout-product"><img src={product.cover} alt="" /><div><strong>{product.title}</strong><span>{product.price} · تسليم فوري بعد تأكيد الدفع</span></div></div><div className="payment-methods"><span className="payment-method active"><b>PayPal</b><small>حساب PayPal</small></span><span className="payment-method"><b>VISA</b><small>بطاقة ائتمان</small></span></div><label className="save-payment-choice"><input type="checkbox" checked={savePaymentMethod} onChange={(event) => setSavePaymentMethod(event.target.checked)} /> حفظ طريقة الدفع المشفّرة للشراء القادم عبر PayPal</label>{canPay ? <button className="primary-button full-width" onClick={() => onPay(savePaymentMethod)}>المتابعة إلى PayPal <ArrowLeft size={17} /></button> : <div className="payment-not-ready"><LockKeyhole size={17} /><span>الدفع العالمي جاهز للربط. يحتاج الموقع إلى مفاتيح PayPal من حسابك لتفعيل Visa وPayPal.</span></div>}<small className="modal-note"><LockKeyhole size={13} /> بعد الدفع المؤكد يظهر الكتاب تلقائيًا في مشترياتك.</small><button className="text-button" onClick={onClose}>العودة</button></div></ModalShell>; }
 
 function AddProductModal({ onClose, onAdd }: { onClose: () => void; onAdd: (product: Product) => void }) { const [title, setTitle] = useState(""); const [price, setPrice] = useState("5.00 د.أ"); const [description, setDescription] = useState(""); const submit = () => { if (!title.trim()) return; onAdd({ id: `custom-${Date.now()}`, title, language: "منتج جديد", price, description: description || "وصف مختصر للمنتج الرقمي.", cover: covers.arabic, format: "PDF", pages: "ملف رقمي", rating: "جديد", badge: "جديد" }); }; return <ModalShell onClose={onClose}><div className="add-modal"><span className="checkout-icon"><PackagePlus size={22} /></span><span className="section-kicker">منتج رقمي جديد</span><h2>إضافة منتج</h2><label>اسم المنتج<input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="مثال: دليل التسويق بالمحتوى" /></label><label>السعر<input value={price} onChange={(event) => setPrice(event.target.value)} placeholder="5.00 د.أ" /></label><label>الوصف<textarea value={description} onChange={(event) => setDescription(event.target.value)} placeholder="اكتب وصفًا قصيرًا للمنتج..." rows={3} /></label><div className="upload-placeholder"><Upload size={18} /><span>رفع الغلاف وملف PDF <small>محاكاة في البروتوتايب</small></span></div><button className="primary-button full-width" onClick={submit} disabled={!title.trim()}>حفظ المنتج <Check size={17} /></button></div></ModalShell>; }

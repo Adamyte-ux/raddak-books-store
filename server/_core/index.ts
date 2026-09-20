@@ -9,7 +9,7 @@ import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import { getProductById, hasPaidPurchase, recordPaidPurchase } from "../db";
-import { getPaymentProvider } from "../payments";
+import { getPaymentProvider, verifyPayPalWebhook } from "../payments";
 import { storageGetSignedUrl } from "../storage";
 
 function isPortAvailable(port: number): Promise<boolean> {
@@ -52,6 +52,20 @@ async function startServer() {
       console.error("[Payments] Webhook processing failed:", error);
       res.status(400).json({ error: "Invalid webhook payload" });
     }
+  });
+  app.post("/api/payments/paypal/webhook", express.raw({ type: "application/json" }), async (req, res) => {
+    const rawBody = Buffer.isBuffer(req.body) ? req.body.toString("utf8") : "";
+    const verified = await verifyPayPalWebhook(rawBody, { transmissionId: req.header("paypal-transmission-id") ?? undefined, transmissionTime: req.header("paypal-transmission-time") ?? undefined, certUrl: req.header("paypal-cert-url") ?? undefined, authAlgo: req.header("paypal-auth-algo") ?? undefined, transmissionSig: req.header("paypal-transmission-sig") ?? undefined });
+    if (!verified) { res.status(401).json({ error: "Invalid PayPal webhook" }); return; }
+    try {
+      const payload = JSON.parse(rawBody) as { event_type?: string; resource?: { id?: string; custom_id?: string; purchase_units?: Array<{ custom_id?: string }> } };
+      const customId = payload.resource?.custom_id ?? payload.resource?.purchase_units?.[0]?.custom_id;
+      if ((payload.event_type === "CHECKOUT.ORDER.COMPLETED" || payload.event_type === "PAYMENT.CAPTURE.COMPLETED") && customId) {
+        const [userId, productId] = customId.split(":").map(Number);
+        if (Number.isInteger(userId) && Number.isInteger(productId)) await recordPaidPurchase({ userId, productId, externalOrderId: payload.resource?.id, paymentProvider: "paypal" });
+      }
+      res.status(200).json({ received: true });
+    } catch (error) { console.error("[Payments] PayPal webhook processing failed:", error); res.status(400).json({ error: "Invalid PayPal payload" }); }
   });
   app.get("/api/library/:productId/download", async (req, res) => {
     try {

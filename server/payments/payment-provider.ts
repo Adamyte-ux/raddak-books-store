@@ -1,4 +1,4 @@
-export type CheckoutRequest = { productId: number; title: string; amountCents: number; currency: string; customerEmail?: string; customerId?: number; successUrl: string; cancelUrl: string };
+export type CheckoutRequest = { productId: number; title: string; amountCents: number; currency: string; customerEmail?: string; customerId?: number; savePaymentMethod?: boolean; successUrl: string; cancelUrl: string };
 export type CheckoutResult = { provider: string; checkoutUrl: string; externalId?: string };
 
 export interface PaymentProvider {
