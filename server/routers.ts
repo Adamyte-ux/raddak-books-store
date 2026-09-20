@@ -36,11 +36,11 @@ export const appRouter = router({
       return { success: true, role: user.role } as const;
     }),
     register: publicProcedure.input(z.object({ email: z.string().email(), password: z.string().min(8).max(120), name: z.string().min(2).max(100) })).mutation(async ({ input, ctx }) => {
-      if (await getUserByEmail(input.email)) throw new Error("هذا البريد مسجل مسبقًا");
+      if (await getUserByEmail(input.email)) return { success: false, requiresLogin: true } as const;
       const user = await createLocalUser({ email: input.email, password: input.password, name: input.name });
       if (!user) throw new Error("تعذر إنشاء الحساب");
       await establishSession(user.openId, user.name, ctx);
-      return { success: true } as const;
+      return { success: true, requiresLogin: false } as const;
     }),
     logout: publicProcedure.mutation(({ ctx }) => { const cookieOptions = getSessionCookieOptions(ctx.req); ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 }); return { success: true }; }),
   }),
