@@ -30,7 +30,24 @@ export async function upsertUser(user: InsertUser): Promise<void> {
 
 export async function getUserByOpenId(openId: string) { const db = await getDb(); if (!db) return undefined; const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1); return result[0]; }
 export async function getUserByEmail(email: string) { const db = await getDb(); if (!db) return undefined; const result = await db.select().from(users).where(eq(users.email, email.toLowerCase())).limit(1); return result[0]; }
-export async function createLocalUser(input: { email: string; password: string; name?: string; role?: "user" | "admin" }) { const email = input.email.trim().toLowerCase(); const existing = await getUserByEmail(email); if (existing) return existing; const db = await getDb(); if (!db) throw new Error("Database is not configured"); const user = { openId: localOpenId(email), email, name: input.name ?? email.split("@")[0], passwordHash: hashPassword(input.password), loginMethod: "password", role: input.role ?? "user", username: input.role === "admin" ? "adminuser" : undefined }; await db.insert(users).values(user); return getUserByOpenId(user.openId); }
+export async function getUserByUsername(username: string) { const db = await getDb(); if (!db) return undefined; const result = await db.select().from(users).where(eq(users.username, username)).limit(1); return result[0]; }
+export async function createLocalUser(input: { email: string; password: string; name?: string; role?: "user" | "admin" }) {
+  const email = input.email.trim().toLowerCase();
+  const username = input.role === "admin" ? "adminuser" : undefined;
+  const existing = await getUserByEmail(email) ?? (username ? await getUserByUsername(username) : undefined);
+  const passwordHash = hashPassword(input.password);
+  if (existing) {
+    const db = await getDb();
+    if (!db) throw new Error("Database is not configured");
+    await db.update(users).set({ email, name: input.name ?? existing.name, passwordHash, loginMethod: "password", ...(input.role ? { role: input.role } : {}), ...(username ? { username } : {}), lastSignedIn: new Date() }).where(eq(users.id, existing.id));
+    return getUserByOpenId(existing.openId);
+  }
+  const db = await getDb();
+  if (!db) throw new Error("Database is not configured");
+  const user = { openId: localOpenId(email), email, name: input.name ?? email.split("@")[0], passwordHash, loginMethod: "password", role: input.role ?? "user", username };
+  await db.insert(users).values(user);
+  return getUserByOpenId(user.openId);
+}
 export async function updateLastSignedIn(userId: number) { const db = await getDb(); if (!db) return; await db.update(users).set({ lastSignedIn: new Date() }).where(eq(users.id, userId)); }
 
 export async function listPublishedProducts() { const db = await getDb(); if (!db) return []; return db.select({ id: products.id, slug: products.slug, title: products.title, language: products.language, description: products.description, priceCents: products.priceCents, currency: products.currency, coverUrl: products.coverUrl, pages: products.pages, published: products.published }).from(products).where(eq(products.published, 1)).orderBy(desc(products.createdAt)); }
