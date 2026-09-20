@@ -28,8 +28,7 @@ export const appRouter = router({
     }),
     passwordLogin: publicProcedure.input(z.object({ email: z.string().min(3).max(320), password: z.string().min(1).max(120) })).mutation(async ({ input, ctx }) => {
       const email = input.email.trim().toLowerCase();
-      let user = await getUserByEmail(email);
-      if (!user && email === "admin" && input.password === "admin") user = await createLocalUser({ email: "admin", password: "admin", name: "Admin", role: "admin" });
+      const user = await getUserByEmail(email);
       if (!user?.passwordHash || !verifyPassword(input.password, user.passwordHash)) throw new Error("البريد أو كلمة المرور غير صحيحة");
       await updateLastSignedIn(user.id);
       await establishSession(user.openId, user.name, ctx);
